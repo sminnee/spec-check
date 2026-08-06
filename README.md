@@ -159,14 +159,29 @@ no runtime dependencies.
 
 ```bash
 uv sync --extra dev
-uv run pytest
-uv run ruff format . && uv run ruff check .
+uv run ruff format --check .   # --check is what CI runs; drop it to rewrite
+uv run ruff check .
 uv run pyright src/
-uv run spec-trace            # the tool gates its own specs
+uv run pytest
+uv run spec-trace              # the tool gates its own specs
 ```
 
 `spec-trace` uses its own convention: see `docs/specs/`, with the cross-references in
 `tests/test_spec_linked.py`.
+
+### Release
+
+```bash
+bin/publish [--minor|--major] [--dry-run]
+```
+
+That is the whole release. It rebases onto `origin/main`, runs the gates above, writes the new
+version, commits, builds, publishes to PyPI, tags, and pushes the commit and the tag. Needs
+`UV_PUBLISH_TOKEN` in the environment or in `.env`, and a clean working tree.
+
+`--dry-run` runs the gates and builds without publishing, tagging or rebasing, then reverts the
+version bump. A failed upload rolls the release commit back, so a re-run starts from the same
+version number rather than skipping one.
 
 ## Related
 
