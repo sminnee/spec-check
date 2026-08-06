@@ -9,7 +9,6 @@ __pycache__/
 build/
 dist/
 .venv/
-uv.lock
 
 # Tooling caches
 .pytest_cache/

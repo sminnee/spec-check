@@ -158,10 +158,10 @@ no runtime dependencies.
 ## Development
 
 ```bash
-uv sync --extra dev
+uv sync --extra dev --locked   # run `uv lock` if this reports a stale uv.lock
 uv run ruff format --check .   # --check is what CI runs; drop it to rewrite
 uv run ruff check .
-uv run pyright src/
+uv run pyright src/ tests/
 uv run pytest
 uv run spec-trace              # the tool gates its own specs
 ```
