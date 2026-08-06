@@ -74,13 +74,23 @@ ERROR: 1 orphaned test references
 spec-trace                    # lint the repo; exit 1 on a gate failure
 spec-trace warehouse/         # limit the report to one subsystem
 spec-trace --warn             # include advisory coverage sections
+spec-trace --warn-unspecified # as --warn, plus a list of each unspecified test
 spec-trace --missing          # list untested spec points
 spec-trace --ok               # list tested spec points
 spec-trace --orphan           # list orphaned references
 spec-trace --json             # machine-readable output
+spec-trace --root path/to/repo   # scan this repo root instead of auto-detecting
+spec-trace --version          # print the version
 spec-trace init --update      # refresh generated instruction files
 spec-trace init --global      # install the skill into ~/.claude instead
 ```
+
+`--warn-unspecified` implies `--warn`: it prints the advisory sections *and* names each
+unspecified test, where `--warn` alone reports only how many files contain them. Reach for it when
+the summary count is not enough and you need to act on the individual tests.
+
+`--root` skips the auto-detection that walks upward for a config file or a `.git` directory. It is
+what you want when the tool runs from outside the repo it should scan. `init` accepts it too.
 
 A path filter narrows what is *reported*, not what is parsed, so a filtered run detects the same
 orphaned references as a full run. Failures are scoped by the spec path they belong to, so a
@@ -162,14 +172,36 @@ no runtime dependencies.
 ## Development
 
 ```bash
+cp .env.example .env           # only needed for a release, but see below
 uv sync --extra dev --locked   # run `uv lock` if this reports a stale uv.lock
 bin/check                      # every gate CI runs; reports all failures, not just the first
 bin/check --only lint          # one gate by name; --list names them all
 ```
 
+Copy `.env.example` even when you are not releasing: a shell that sets `UV_ENV_FILE=.env` fails
+every `uv run` with `No environment file found` until the file exists. An empty token is fine for
+the gates.
+
 `bin/check` is the single definition of the gate commands: it is what a contributor runs before
-committing, what `bin/publish` runs before releasing, and what CI runs one gate per job. Run
-`uv run ruff format .` to rewrite what the format gate reports.
+committing, what `bin/publish` runs before releasing, and what CI runs one gate per job. That is
+why no gate command is written out below — the table names each gate, not its command.
+
+| Gate | Checks | Local | CI job |
+| --- | --- | --- | --- |
+| format | Formatting matches `ruff format`. Run `uv run ruff format .` to rewrite. | `bin/check --only format` | `gate (format)` |
+| lint | Ruff lint rules, including unused imports. | `bin/check --only lint` | `gate (lint)` |
+| typecheck | Pyright over `src/` and `tests/`, basic mode. | `bin/check --only typecheck` | `gate (typecheck)` |
+| deadcode | Vulture finds module-level symbols nothing references. | `bin/check --only deadcode` | `gate (deadcode)` |
+| test | The pytest suite. | `bin/check --only test` | `test (3.11)`, `test (3.13)` |
+| spec-check | The tool gates its own specs, with `--warn` for coverage drift. | `bin/check --only spec-check` | `gate (spec-check)` |
+
+**Tests run on 3.11 and 3.13 in CI; `bin/check` runs them once, on your interpreter.** A
+contributor on 3.12 who is green locally can still be red on 3.11, so a passing `bin/check` is
+necessary but not sufficient. The other five gates are single-interpreter and match CI exactly.
+
+`CONTRIBUTING.md` covers the rest, including the house rule a drive-by contributor cannot guess:
+this repo gates its own specs, so a pull request adding a test with no `SPEC:` reference fails CI.
+Changes worth a release note go in the `Unreleased` section of `CHANGELOG.md`.
 
 `spec-trace` uses its own convention: see `docs/specs/`, with the cross-references in
 `tests/test_spec_linked.py`, and behaviour below the level of a spec point covered in
@@ -181,9 +213,10 @@ committing, what `bin/publish` runs before releasing, and what CI runs one gate 
 bin/publish [--minor|--major] [--dry-run]
 ```
 
-That is the whole release. It rebases onto `origin/main`, runs the gates above, writes the new
-version, commits, builds, publishes to PyPI, tags, and pushes the commit and the tag. Needs
-`UV_PUBLISH_TOKEN` in the environment or in `.env`, and a clean working tree.
+That is the whole release. It rebases onto `origin/main`, runs `bin/check`, writes the new
+version, retitles the changelog, commits, builds, publishes to PyPI, tags, and pushes the commit
+and the tag. Needs `UV_PUBLISH_TOKEN` in the environment or in `.env`, a clean working tree, a
+non-empty `Unreleased` section in `CHANGELOG.md`, and `mael` on `PATH` for the rebase.
 
 `--dry-run` runs the gates and builds without publishing, tagging or rebasing, then reverts the
 version bump. A failed upload rolls the release commit back, so a re-run starts from the same
