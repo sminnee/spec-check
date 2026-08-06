@@ -151,6 +151,10 @@ Being honest about what this does not do:
   of unspecified tests, a number nobody acts on. Treat it as a backlog signal, not a target.
 - **Parsing is regex, not AST.** The "SPEC comment attaches to the next test function" rule is a
   loose heuristic, and TypeScript `describe` nesting is discarded. Acceptable for a lint.
+- **A green gate is not coverage.** A spec point counts as tested when any test cites its keycode.
+  Nothing checks that the test exercises the behaviour, or that it asserts anything at all. A
+  repo with every spec point cited and every assertion deleted still passes. Read a green run as
+  "the links resolve", not "the behaviour works" — including for this repo's own gate.
 
 Non-goals: no semantic verification, no test running, no coverage measurement, no MCP server, and
 no runtime dependencies.
@@ -159,15 +163,17 @@ no runtime dependencies.
 
 ```bash
 uv sync --extra dev --locked   # run `uv lock` if this reports a stale uv.lock
-uv run ruff format --check .   # --check is what CI runs; drop it to rewrite
-uv run ruff check .
-uv run pyright src/ tests/
-uv run pytest
-uv run spec-trace              # the tool gates its own specs
+bin/check                      # every gate CI runs; reports all failures, not just the first
+bin/check --only lint          # one gate by name; --list names them all
 ```
 
+`bin/check` is the single definition of the gate commands: it is what a contributor runs before
+committing, what `bin/publish` runs before releasing, and what CI runs one gate per job. Run
+`uv run ruff format .` to rewrite what the format gate reports.
+
 `spec-trace` uses its own convention: see `docs/specs/`, with the cross-references in
-`tests/test_spec_linked.py`.
+`tests/test_spec_linked.py`, and behaviour below the level of a spec point covered in
+`tests/test_internals.py`.
 
 ### Release
 
