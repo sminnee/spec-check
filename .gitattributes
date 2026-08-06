@@ -1,0 +1,4 @@
+# Normalise line endings on checkin and checkout. The bundled templates are
+# written verbatim into other repositories and asserted against in tests, so a
+# CRLF checkout would change what the tool emits.
+* text=auto eol=lf
