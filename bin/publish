@@ -4,8 +4,16 @@
 Usage: bin/publish [--minor|--major] [--dry-run]
 
 Requires UV_PUBLISH_TOKEN in the environment or in .env.
-Bumps the version in pyproject.toml and src/spec_trace/__init__.py, builds,
-publishes, then commits and tags.
+
+This is the whole release: running it is all a release needs. In order it
+rebases onto origin/main, runs the gates, writes the new version, commits,
+builds, publishes, tags, and pushes the commit and the tag.
+
+The order matters. The rebase happens first so that the commit which gets
+tagged is already in its final form -- tagging before a rebase strands the tag
+on a commit the rebase then rewrites. The commit is written before the upload
+so that a published version always has a commit behind it; if the upload
+fails, the commit is rolled back and nothing has moved.
 """
 
 from __future__ import annotations
@@ -64,6 +72,18 @@ def run(*command: str) -> None:
     subprocess.run(command, check=True)
 
 
+def require_clean_worktree() -> None:
+    """Refuse to release from a dirty tree.
+
+    The release commit stages the two version files, and a failed upload rolls
+    it back with ``reset --hard``. Both are only safe when nothing else is in
+    flight.
+    """
+    result = subprocess.run(("git", "status", "--porcelain"), check=True, capture_output=True, text=True)
+    if result.stdout.strip():
+        sys.exit("Error: working tree is not clean. Commit or stash first.")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Publish spec-trace to PyPI")
     group = parser.add_mutually_exclusive_group()
@@ -79,14 +99,22 @@ def main() -> int:
     if not args.dry_run and not os.environ.get("UV_PUBLISH_TOKEN"):
         sys.exit("Error: UV_PUBLISH_TOKEN is not set (environment or .env)")
 
+    require_clean_worktree()
+
+    # Rebase first, so the commit this run tags is already in its final form.
+    # A tag written before a rebase ends up on an orphaned commit.
+    if not args.dry_run:
+        run("mael", "sync", "--abort")
+
     old = current_version()
     new = bump(old, "major" if args.major else "minor" if args.minor else "patch")
     print(f"Version {old} -> {new}")
 
     # Gates must pass before anything is published.
-    run("uv", "run", "pytest", "-q")
+    run("uv", "run", "ruff", "format", "--check", ".")
     run("uv", "run", "ruff", "check", ".")
     run("uv", "run", "pyright", "src/")
+    run("uv", "run", "pytest", "-q")
     run("uv", "run", "spec-trace")
 
     write_version(old, new)
@@ -98,11 +126,25 @@ def main() -> int:
         write_version(new, old)
         return 0
 
-    run("uv", "publish")
     run("git", "add", str(PYPROJECT), str(INIT))
     run("git", "commit", "-m", f"chore: release v{new}")
+
+    # From here the commit exists but nothing is public yet. If the upload
+    # fails, undo it so a re-run starts from the same place rather than
+    # skipping a version number.
+    try:
+        run("uv", "publish")
+    except subprocess.CalledProcessError:
+        print(f"Publish failed. Rolling back the release commit for v{new}.", file=sys.stderr)
+        run("git", "reset", "--hard", "HEAD~1")
+        return 1
+
+    # Published, so the commit is now immutable in fact: tag it and push both
+    # before anything can rewrite it.
     run("git", "tag", f"v{new}")
-    print(f"Published v{new}. Push with: git push && git push --tags")
+    run("git", "push")
+    run("git", "push", "origin", f"v{new}")
+    print(f"Published, tagged and pushed v{new}.")
     return 0
 
 
