@@ -1,17 +1,25 @@
 """Scaffold the spec convention into a repo, or into ~/.claude globally.
 
 The convention is the product; the checker only lints it. ``init`` therefore
-installs the agent instructions as well as the starter spec files.
+installs the agent instructions, not only a place to put specs.
 
 Projected files are kept thin and regenerable. Content that changes with the
 tool lives in the package and is reached with ``spec-trace docs``; the repo
-copy carries only what rarely changes. ``--update`` rewrites the generated
-region between marker comments, leaving hand-written text alone.
+copy carries only what rarely changes.
+
+Each written file has one of three policies, which decide what ``--update``
+does to it:
+
+- **generated** — the tool owns the file. ``--update`` rewrites it whole.
+- **spliced** — the tool owns a marked region. ``--update`` rewrites that
+  region and leaves the hand-written text around it alone.
+- **seeded** — the file is written once and then belongs to the user.
+  ``--update`` never touches it.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
@@ -29,11 +37,13 @@ class InitResult:
     created: list[str]
     updated: list[str]
     skipped: list[str]
+    seeded: list[str] = field(default_factory=list)
 
     def render(self) -> str:
         lines: list[str] = [f"  created  {path}" for path in self.created]
         lines.extend(f"  updated  {path}" for path in self.updated)
         lines.extend(f"  exists   {path} (use --update to rewrite)" for path in self.skipped)
+        lines.extend(f"  yours    {path} (hand-written; init never rewrites it)" for path in self.seeded)
         return "\n".join(lines) if lines else "  nothing to do"
 
 
@@ -63,12 +73,17 @@ def splice(existing: str, body: str) -> str | None:
     return existing[:start] + wrap_generated(body).rstrip("\n") + tail
 
 
-def _write_file(path: Path, content: str, *, update: bool, result: InitResult, root: Path) -> None:
+def _write_file(
+    path: Path, content: str, *, update: bool, result: InitResult, root: Path, generated: bool = True
+) -> None:
     rel = str(path.relative_to(root))
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
         result.created.append(rel)
+        return
+    if not generated:
+        result.seeded.append(rel)  # the user owns it; --update must not take it back
         return
     if not update:
         result.skipped.append(rel)
@@ -104,19 +119,22 @@ def _install_agents_section(root: Path, config: Config, *, update: bool, result:
         result.updated.append(rel)
 
 
-def init_repo(root: Path, config: Config, *, update: bool = False) -> InitResult:
-    """Scaffold specs dir, starter spec, skill stub, and AGENTS.md section."""
+def init_repo(
+    root: Path, config: Config, *, update: bool = False, example: bool = False, skill_only: bool = False
+) -> InitResult:
+    """Scaffold the specs dir landing page, the skill stub, and the AGENTS.md section.
+
+    The skill is generated, ``AGENTS.md`` is spliced, and the specs README and
+    the starter spec are seeded. See the module docstring for what each policy
+    means.
+
+    ``example`` adds a starter spec file. It is opt-in because its keycodes have
+    no tests, so they count as coverage gaps for as long as the file stays.
+    ``skill_only`` writes the skill and nothing else, for a repo that already
+    has its own specs.
+    """
     result = InitResult(created=[], updated=[], skipped=[])
 
-    specs_dir = root / config.specs_dir
-    _write_file(specs_dir / "README.md", render("specs_readme.md", config), update=update, result=result, root=root)
-    _write_file(
-        specs_dir / "example" / "behaviour.md",
-        read_template("starter_spec.md"),
-        update=update,
-        result=result,
-        root=root,
-    )
     _write_file(
         root / SKILL_DIR / "SKILL.md",
         render("skill.md", config),
@@ -124,6 +142,27 @@ def init_repo(root: Path, config: Config, *, update: bool = False) -> InitResult
         result=result,
         root=root,
     )
+    if skill_only:
+        return result
+
+    specs_dir = root / config.specs_dir
+    _write_file(
+        specs_dir / "README.md",
+        render("specs_readme.md", config),
+        update=update,
+        result=result,
+        root=root,
+        generated=False,
+    )
+    if example:
+        _write_file(
+            specs_dir / "example" / "behaviour.md",
+            read_template("starter_spec.md"),
+            update=update,
+            result=result,
+            root=root,
+            generated=False,
+        )
     _install_agents_section(root, config, update=update, result=result)
     return result
 
