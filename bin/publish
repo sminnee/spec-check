@@ -121,11 +121,7 @@ def main() -> int:
     print(f"Version {old} -> {new}")
 
     # Gates must pass before anything is published.
-    run("uv", "run", "ruff", "format", "--check", ".")
-    run("uv", "run", "ruff", "check", ".")
-    run("uv", "run", "pyright", "src/", "tests/")
-    run("uv", "run", "pytest", "-q")
-    run("uv", "run", "spec-trace")
+    run("bin/check")
 
     write_version(old, new)
     shutil.rmtree("dist", ignore_errors=True)

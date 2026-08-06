@@ -36,6 +36,24 @@ Keycodes are kebab-case and unique within their spec file. Behaviour text is
 - A bug fix adds a nested clarifying bullet plus a regression test citing it.
 - Specs ship in the same commit as their tests.
 
+## Test layers
+
+Two test files, with different jobs:
+
+- **`tests/test_spec_linked.py`** — the cross-reference surface. One test per spec point, carrying
+  the `SPEC:` comments. A new spec point gets its test here.
+- **`tests/test_internals.py`** — behaviour below the level of a spec point. These tests are
+  **intentionally unspecified**: they show up in `--warn` output, and that is expected. Do not
+  invent keycodes to silence them.
+
+Both are unit tests, so this repo sets no `test_types` and every test is labelled `python`. In a
+consuming repo, map a `test_types` prefix to the layer by **what a failure tells you** — `unit`
+(the logic is wrong), `integration` (two components or a real dependency disagree), `e2e` (the
+assembled system is broken for a user). See `docs/specs/README.md`.
+
+Build fixtures with the `tests/spec_fixtures.py` helpers. A literal `SPEC:` marker or a literal
+test-function definition inside a fixture string registers as a real reference or a real test.
+
 ## Commands
 
 ```bash

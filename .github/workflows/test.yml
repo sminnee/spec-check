@@ -17,6 +17,9 @@ permissions:
   contents: read
 
 jobs:
+  # Tests are the one gate this workflow spells out itself. bin/check pins no
+  # interpreter, and running the suite across the supported range is the point
+  # of this job: a contributor green on 3.12 can be red on 3.11.
   test:
     runs-on: ubuntu-latest
     strategy:
@@ -34,14 +37,38 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev --locked --python ${{ matrix.python-version }}
 
+      # Coverage is published, not enforced: there is no threshold, so this
+      # number never fails the build. It is a signal to read, and a green gate
+      # is not a claim about it.
       - name: Run tests
-        run: uv run --python ${{ matrix.python-version }} pytest
+        run: uv run --python ${{ matrix.python-version }} pytest --cov --cov-report=term-missing
 
-  # format, lint and typecheck are separate jobs on purpose: one failing gate
-  # must not stop the others reporting, so one CI round-trip gives the whole
-  # failure list.
-  format:
+  # The gate list comes from `bin/check --list` rather than being written out
+  # again here. A hand-copied matrix drifts silently: a gate added to bin/check
+  # and forgotten here would pass locally and never run in CI. `test` is dropped
+  # because the job above runs it across the interpreter matrix instead.
+  gate-list:
     runs-on: ubuntu-latest
+    outputs:
+      gates: ${{ steps.list.outputs.gates }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - id: list
+        run: |
+          gates=$(bin/check --list | grep -vx test | jq -Rsc 'split("\n")[:-1]')
+          echo "gates=${gates}" >> "$GITHUB_OUTPUT"
+
+  # The remaining gates are separate jobs on purpose: one failing gate must not
+  # stop the others reporting, so one CI round-trip gives the whole failure
+  # list. fail-fast is off for the same reason.
+  gate:
+    needs: gate-list
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: ${{ fromJSON(needs.gate-list.outputs.gates) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -54,57 +81,5 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev --locked
 
-      - name: Ruff format
-        run: uv run ruff format --check .
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-
-      - name: Set up Python
-        run: uv python install
-
-      - name: Install dependencies
-        run: uv sync --extra dev --locked
-
-      - name: Ruff lint
-        run: uv run ruff check .
-
-  typecheck:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-
-      - name: Set up Python
-        run: uv python install
-
-      - name: Install dependencies
-        run: uv sync --extra dev --locked
-
-      - name: Type check
-        run: uv run pyright src/ tests/
-
-  self-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-
-      - name: Set up Python
-        run: uv python install
-
-      - name: Install dependencies
-        run: uv sync --extra dev --locked
-
-      # spec-trace gates its own specs. This is the tool eating its own dog food.
-      - name: Spec check
-        run: uv run spec-trace
+      - name: Gate ${{ matrix.gate }}
+        run: bin/check --only ${{ matrix.gate }}
