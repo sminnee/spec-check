@@ -19,6 +19,7 @@ Config is optional. The built-in defaults cover a Python or TypeScript repo that
 - `specs_dir` sets where spec files are read from. `[setting-specs-dir]`
 - `max_behaviour_length` sets the bullet length limit. `[setting-max-length]`
 - `exclude_dirs` sets which directories are not searched. `[setting-exclude-dirs]`
+- `exclude_files` globs match the repo-relative path, not the file name. `[setting-exclude-files]`
 - `test_types` maps a path prefix to a test type label. `[setting-test-types]`
 - The longest matching `test_types` prefix wins. `[setting-test-types-longest]`
 

@@ -43,6 +43,7 @@ docs/specs/
     init.md                  # Scaffolding the convention into a repo
 ```
 
-Cross-references live in `tests/test_spec_linked.py`. The other test files build spec fixtures
-from string literals, so they are listed in `exclude_files` — their reference-shaped text is test
-data, not a real reference.
+Cross-references live in `tests/test_spec_linked.py`. `tests/spec_fixtures.py` assembles every
+reference-shaped and test-shaped string from parts, so no literal marker appears in it. That is
+deliberate: it keeps `exclude_files` empty here, and every marker the gate finds is a real
+cross-reference. A repo that writes such fixtures as literals needs `exclude_files` instead.

@@ -25,6 +25,7 @@ log.
 - `--ok` lists spec points that have a test. `[view-ok]`
 - `--missing` lists spec points that have no test. `[view-missing]`
 - `--orphan` lists orphaned references. `[view-orphan]`
+  - `--orphan` also lists malformed references. `[view-orphan-malformed]`
 
 ## Machine-readable output
 

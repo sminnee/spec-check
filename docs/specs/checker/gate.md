@@ -9,6 +9,7 @@ wrong. Coverage gaps are advisory. A gate that failed on coverage would be switc
 then nothing would be checked at all.
 
 - A test citing a spec ID that does not exist is an orphaned reference. `[gate-orphaned-ref]`
+- A `SPEC:` reference with no `#keycode` fails the gate. `[gate-malformed-ref]`
 - The same keycode twice in one spec file is a duplicate. `[gate-duplicate-id]`
 - The same keycode in two different spec files is not a duplicate. `[gate-duplicate-scope]`
 - An over-long bullet fails the gate. `[gate-over-long]`
@@ -30,6 +31,7 @@ so a filtered run finds the same orphaned references as a full run.
 - A path filter limits which spec points are reported. `[filter-limits-report]`
 - A filtered run still detects orphaned references. `[filter-detects-orphans]`
 - A filtered run ignores orphans that point outside the filter. `[filter-scopes-orphans]`
+- A malformed reference names no spec path, so no filter scopes it. `[filter-keeps-malformed]`
 
 ## Helping the reader fix it
 

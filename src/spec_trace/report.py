@@ -13,6 +13,12 @@ from .checker import Results
 
 DOCS_HINT = "Run `spec-trace docs` for the spec convention."
 
+# Longest over-long bullet echoed back before it is elided. This caps the error
+# output: the reader needs enough of the bullet to recognise which one it is,
+# not the whole of a runaway row.
+SNIPPET_LIMIT = 80
+ELLIPSIS = "..."
+
 
 def _fail_sections(results: Results) -> list[str]:
     """The gate-failing sections. Empty when the repo is clean."""
@@ -32,6 +38,17 @@ def _fail_sections(results: Results) -> list[str]:
             lines.extend(by_file[file_path])
         sections.append("\n".join(lines))
 
+    if results.malformed_refs:
+        lines = [f"ERROR: {len(results.malformed_refs)} malformed test references"]
+        lines.append("  A SPEC: reference must be `file#keycode`. Add the missing `#keycode`.")
+        malformed_by_file: dict[str, list[str]] = {}
+        for bad in results.malformed_refs:
+            malformed_by_file.setdefault(bad.file_path, []).append(f"    - SPEC: {bad.token} (line {bad.line})")
+        for file_path in sorted(malformed_by_file):
+            lines.append(f"  {file_path}:")
+            lines.extend(malformed_by_file[file_path])
+        sections.append("\n".join(lines))
+
     if results.duplicate_ids:
         lines = [f"ERROR: {len(results.duplicate_ids)} duplicate spec IDs"]
         lines.append("  Test IDs must be unique within a spec file. Rename one of each pair.")
@@ -43,7 +60,9 @@ def _fail_sections(results: Results) -> list[str]:
         lines = [f"ERROR: {len(results.over_long_rows)} spec rows exceed {results.max_behaviour_length} characters"]
         lines.append("  Split the bullet into one spec point per independently testable behaviour.")
         for row in results.over_long_rows:
-            snippet = row.text if len(row.text) <= 80 else row.text[:77] + "..."
+            snippet = (
+                row.text if len(row.text) <= SNIPPET_LIMIT else row.text[: SNIPPET_LIMIT - len(ELLIPSIS)] + ELLIPSIS
+            )
             lines.append(f"  {results.specs_dir}/{row.spec_path}.md:{row.line}  ({row.length}c) {snippet}")
         sections.append("\n".join(lines))
 
@@ -80,8 +99,33 @@ def _coverage_section(results: Results, *, show_ok: bool) -> str:
     return "\n".join(lines)
 
 
+def _malformed_lines(results: Results) -> list[str]:
+    """Render malformed references for the --orphan view.
+
+    A malformed reference is a broken reference, so it belongs in the view a
+    user reaches for when the gate fails on one. Without it, `--orphan` reports
+    "no orphaned references" while the run exits 1, and names nothing that
+    would explain why.
+    """
+    if not results.malformed_refs:
+        return []
+    lines = ["=== Malformed Test References ==="]
+    by_file: dict[str, list[str]] = {}
+    for ref in results.malformed_refs:
+        by_file.setdefault(ref.file_path, []).append(f"    - SPEC: {ref.token} (line {ref.line})")
+    for file_path in sorted(by_file):
+        lines.append(f"  {file_path}:")
+        lines.extend(by_file[file_path])
+    lines.append("")
+    lines.append(f"{len(results.malformed_refs)} malformed references")
+    return lines
+
+
 def _orphan_section(results: Results) -> str:
+    malformed = _malformed_lines(results)
     if not results.orphaned_refs:
+        if malformed:
+            return "\n".join(["No orphaned references found.", "", *malformed])
         return "No orphaned references found."
     lines = ["=== Orphaned Test References ==="]
     by_file: dict[str, list[str]] = {}
@@ -134,6 +178,8 @@ def _summary(results: Results) -> str:
         parts.append(f"{len(results.untested_specs)} untested spec points")
     if results.orphaned_refs:
         parts.append(f"{len(results.orphaned_refs)} orphaned refs")
+    if results.malformed_refs:
+        parts.append(f"{len(results.malformed_refs)} malformed refs")
     if results.duplicate_ids:
         parts.append(f"{len(results.duplicate_ids)} duplicate IDs")
     if results.over_long_rows:
@@ -210,6 +256,9 @@ def format_json(results: Results) -> str:
             }
             for r in results.orphaned_refs
         ],
+        "malformed_refs": [
+            {"file_path": r.file_path, "token": r.token, "line": r.line} for r in results.malformed_refs
+        ],
         "duplicate_ids": [
             {"spec_path": p.spec_path, "test_id": p.test_id, "line": p.line} for p in results.duplicate_ids
         ],
@@ -224,6 +273,7 @@ def format_json(results: Results) -> str:
             "total_spec_points": len(results.spec_points),
             "untested_spec_count": len(results.untested_specs),
             "orphaned_ref_count": len(results.orphaned_refs),
+            "malformed_ref_count": len(results.malformed_refs),
             "duplicate_id_count": len(results.duplicate_ids),
             "over_long_row_count": len(results.over_long_rows),
             "unspecified_test_count": len(results.unspecified_tests),
@@ -239,5 +289,6 @@ def fail_line(results: Results) -> str:
     return (
         f"FAIL: {len(results.over_long_rows)} over-long rows, "
         f"{len(results.duplicate_ids)} duplicate IDs, "
-        f"{len(results.orphaned_refs)} orphaned refs. {DOCS_HINT}"
+        f"{len(results.orphaned_refs)} orphaned refs, "
+        f"{len(results.malformed_refs)} malformed refs. {DOCS_HINT}"
     )
