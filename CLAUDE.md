@@ -1,3 +1,3 @@
 @.claude/CLAUDE.local.md
 
-# spec-check
+# spec-trace

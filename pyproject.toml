@@ -1,0 +1,67 @@
+[project]
+name = "spec-trace"
+version = "0.1.0"
+description = "Traceability lint between behavioural specs and tests"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Sam Minnee" }]
+keywords = ["specs", "traceability", "lint", "testing", "spec-driven-development"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "ruff>=0.4", "pyright>=1.1"]
+
+[project.urls]
+Repository = "https://github.com/sminnee/spec-trace"
+Issues = "https://github.com/sminnee/spec-trace/issues"
+
+[project.scripts]
+spec-trace = "spec_trace.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# Templates under src/spec_trace/ are included automatically; they are read at
+# runtime with importlib.resources, so they must be in the wheel.
+packages = ["src/spec_trace"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.11"
+typeCheckingMode = "basic"
+useLibraryCodeForTypes = true
+reportUnusedImport = true
+reportUnusedVariable = true
+reportDuplicateImport = true
+reportMissingTypeStubs = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["B", "RUF", "W", "I", "N", "UP", "C4", "FA", "ISC", "PIE", "RSE", "RET", "SIM", "ARG", "TRY", "PERF", "F401"]
+ignore = ["SIM108", "TRY003", "ISC001"]
+
+[tool.spec-trace]
+specs_dir = "docs/specs"
+# No exclude_files: tests/spec_fixtures.py assembles reference-shaped text from
+# parts, so the whole test suite stays scannable by the gate.
