@@ -48,7 +48,8 @@ than a parse of the language, which is enough for a lint.
 - Several `SPEC:` comments can attach to one test. `[ref-multiple-per-test]`
 - A test function with no preceding `SPEC:` comment is unspecified. `[ref-unspecified-test]`
 - A `SPEC:` comment with no test function after it is still a reference. `[ref-trailing]`
-- A `SPEC:` token without `#` is not a reference. `[ref-requires-hash]`
+- A `SPEC:` token without `#` names no keycode, so it is not a reference. `[ref-requires-hash]`
+- A `SPEC:` token without `#` is reported as a malformed reference. `[ref-malformed-reported]`
 - Comment syntax comes from the language config. `[ref-comment-syntax]`
 
 ## Finding test files

@@ -47,6 +47,7 @@ without the writing discipline, and its main consumer is coding agents.
 | Failure | Meaning |
 | --- | --- |
 | Orphaned ref | a test cites a spec ID that does not exist |
+| Malformed ref | a `SPEC:` token with no `#keycode` |
 | Duplicate ID | the same keycode twice in one spec file |
 | Over-long bullet | behaviour text above the limit (default 100 chars) |
 
@@ -82,7 +83,9 @@ spec-trace init --global      # install the skill into ~/.claude instead
 ```
 
 A path filter narrows what is *reported*, not what is parsed, so a filtered run detects the same
-orphaned references as a full run.
+orphaned references as a full run. Failures are scoped by the spec path they belong to, so a
+filtered run reports only those inside the filter — except a malformed reference, which names no
+spec path and is therefore always reported.
 
 ### In CI
 

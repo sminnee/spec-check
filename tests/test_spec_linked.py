@@ -144,10 +144,18 @@ def test_trailing_ref_is_still_a_reference(tmp_path: Path) -> None:
 
 
 # SPEC: checker/parsing#ref-requires-hash
-def test_ref_without_hash_is_not_a_reference(tmp_path: Path) -> None:
-    root = build_repo(tmp_path, {"a.md": spec_bullet("One.", "one")}, {"t_test.py": ref_line("no-hash-here")})
+# SPEC: checker/parsing#ref-malformed-reported
+# SPEC: checker/gate#gate-malformed-ref
+def test_ref_without_hash_is_reported_as_malformed(tmp_path: Path) -> None:
+    source = ref_line("checker/gate") + py_test("test_x")
+    root = build_repo(tmp_path, {"a.md": spec_bullet("One.", "one")}, {"t_test.py": source})
     results = analyse(root, Config())
+    # It resolves to no keycode, so it is not a reference...
     assert results.spec_refs == []
+    # ...and it is surfaced rather than dropped, so the author learns of the typo.
+    assert [(r.token, r.line) for r in results.malformed_refs] == [("checker/gate", 1)]
+    assert results.failed
+    assert main(["--root", str(root)]) == 1
 
 
 # SPEC: checker/parsing#ref-comment-syntax
@@ -243,6 +251,16 @@ def test_path_filter_narrows_reporting_but_not_orphan_detection(tmp_path: Path) 
     assert out_of_scope.orphaned_refs == []
 
 
+# SPEC: checker/gate#filter-keeps-malformed
+def test_a_filter_does_not_scope_malformed_refs(tmp_path: Path) -> None:
+    specs = {"one/a.md": spec_bullet("A.", "a-id"), "two/b.md": spec_bullet("B.", "b-id")}
+    source = ref_line("one/a") + py_test("test_x")
+    root = build_repo(tmp_path, specs, {"t_test.py": source})
+    # The token names no keycode, so there is no spec path to compare against
+    # the filter: it is reported under any filter, including an unrelated one.
+    assert [r.token for r in analyse(root, Config(), path_filter="two/").malformed_refs] == ["one/a"]
+
+
 # SPEC: checker/gate#suggest-close-match
 def test_mistyped_id_gets_a_suggestion(tmp_path: Path) -> None:
     source = ref_line("q#date-filter-rnage") + py_test("test_x")
@@ -309,6 +327,16 @@ def test_specs_dir_setting_moves_where_specs_are_read_from(tmp_path: Path) -> No
 def test_exclude_dirs_is_configurable(tmp_path: Path) -> None:
     root = build_repo(tmp_path, {"a.md": spec_bullet("One.", "one")}, {"vendor/t_test.py": py_test("test_x")})
     assert find_test_files(root, Config(exclude_dirs=frozenset({"vendor"}))) == []
+
+
+# SPEC: cli/configuration#setting-exclude-files
+def test_exclude_files_globs_match_the_repo_relative_path(tmp_path: Path) -> None:
+    root = build_repo(tmp_path, {"a.md": spec_bullet("One.", "one")}, {"tests/fixtures_test.py": py_test("test_x")})
+    # A bare file name does not match: fnmatch runs against "tests/fixtures_test.py".
+    assert find_test_files(root, Config(exclude_files=("fixtures_test.py",))) == [root / "tests/fixtures_test.py"]
+    # The repo-relative path does match, either spelled out or via a wildcard.
+    assert find_test_files(root, Config(exclude_files=("tests/fixtures_test.py",))) == []
+    assert find_test_files(root, Config(exclude_files=("*/fixtures_test.py",))) == []
 
 
 # SPEC: cli/configuration#setting-test-types
@@ -478,6 +506,18 @@ def test_orphan_view(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert "Orphaned Test References" in capsys.readouterr().out
 
 
+# SPEC: cli/output#view-orphan-malformed
+def test_orphan_view_names_malformed_references(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # A malformed ref fails the gate, so --orphan is the view a user reaches
+    # for. Reporting only orphans would say nothing is wrong while exiting 1.
+    source = ref_line("a") + py_test("test_x")
+    root = build_repo(tmp_path, {"a.md": spec_bullet("One.", "real")}, {"t_test.py": source})
+    assert main(["--root", str(root), "--orphan"]) == 1
+    out = capsys.readouterr().out
+    assert "Malformed Test References" in out
+    assert "a (line 1)" in out
+
+
 # SPEC: cli/output#json-full-results
 # SPEC: cli/output#json-summary-failed
 # SPEC: cli/output#json-coverage
@@ -611,4 +651,6 @@ def test_report_helpers_render_without_a_repo() -> None:
     from spec_trace.checker import Results
 
     assert format_text(Results()) == "OK"
-    assert json.loads(format_json(Results()))["summary"]["failed"] is False
+    data = json.loads(format_json(Results()))
+    assert data["summary"]["failed"] is False
+    assert data["coverage"] == {}

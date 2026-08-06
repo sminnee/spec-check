@@ -160,6 +160,7 @@ file.
 `spec-trace` hard-fails on referential integrity only:
 
 - **Orphaned refs** — a test cites a spec ID that does not exist.
+- **Malformed refs** — a `SPEC:` token with no `#keycode`, so it names nothing.
 - **Duplicate IDs** — the same keycode twice in one spec file.
 - **Over-long bullets** — behaviour text above the configured limit.
 

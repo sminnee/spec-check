@@ -31,9 +31,9 @@ the convention:
   Keycodes are kebab-case and unique within their spec file.
 
 the gate fails on:
-  orphaned refs (a test cites an ID that does not exist), duplicate IDs within
-  a spec file, and bullets whose behaviour text is too long. Coverage gaps are
-  advisory: see --warn.
+  orphaned refs (a test cites an ID that does not exist), malformed refs (a
+  SPEC: token with no #keycode), duplicate IDs within a spec file, and bullets
+  whose behaviour text is too long. Coverage gaps are advisory: see --warn.
 
 commands:
   init                  scaffold specs and agent instructions into this repo

@@ -46,6 +46,13 @@ class SpecRef:
 
 
 @dataclass
+class MalformedRef:
+    file_path: str
+    token: str
+    line: int
+
+
+@dataclass
 class UnspecifiedTest:
     file_path: str
     test_name: str
@@ -67,6 +74,7 @@ class Results:
     unspecified_tests: list[UnspecifiedTest] = field(default_factory=list)
     untested_specs: list[SpecPoint] = field(default_factory=list)
     orphaned_refs: list[SpecRef] = field(default_factory=list)
+    malformed_refs: list[MalformedRef] = field(default_factory=list)
     duplicate_ids: list[SpecPoint] = field(default_factory=list)
     over_long_rows: list[OverLongRow] = field(default_factory=list)
     unspecified_file_count: int = 0
@@ -78,7 +86,7 @@ class Results:
     @property
     def failed(self) -> bool:
         """The gate fails only on referential integrity, never on coverage."""
-        return bool(self.over_long_rows or self.duplicate_ids or self.orphaned_refs)
+        return bool(self.over_long_rows or self.duplicate_ids or self.orphaned_refs or self.malformed_refs)
 
 
 def find_spec_files(root: Path, config: Config) -> list[Path]:
@@ -170,7 +178,7 @@ def find_test_files(root: Path, config: Config) -> list[Path]:
 
 def parse_test_file(
     path: Path, root: Path, config: Config, spec_ref_re: re.Pattern[str] | None = None
-) -> tuple[list[SpecRef], list[UnspecifiedTest]]:
+) -> tuple[list[SpecRef], list[UnspecifiedTest], list[MalformedRef]]:
     """Extract SPEC: refs and unreferenced test functions from one test file.
 
     A ``SPEC:`` comment attaches to the next test function below it; several
@@ -179,7 +187,7 @@ def parse_test_file(
     """
     language = config.language_for(path.name)
     if language is None:
-        return [], []
+        return [], [], []
 
     # The regex depends only on config, so `analyse` builds it once and passes
     # it in; standalone callers get it built here.
@@ -188,6 +196,7 @@ def parse_test_file(
     rel_path = str(path.relative_to(root))
     refs: list[SpecRef] = []
     unspecified: list[UnspecifiedTest] = []
+    malformed: list[MalformedRef] = []
     pending: list[tuple[str, str, int]] = []
 
     for line_no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
@@ -197,6 +206,9 @@ def parse_test_file(
             if "#" in token:
                 spec_path, test_id = token.rsplit("#", 1)
                 pending.append((spec_path, test_id, line_no))
+            else:
+                # A token with no `#` names no keycode, so it can never resolve.
+                malformed.append(MalformedRef(file_path=rel_path, token=token, line=line_no))
             continue
 
         func_match = language.test_function.search(line)
@@ -222,7 +234,7 @@ def parse_test_file(
     for spec_path, test_id, ref_line in pending:
         refs.append(SpecRef(file_path=rel_path, spec_path=spec_path, test_id=test_id, line=ref_line))
 
-    return refs, unspecified
+    return refs, unspecified, malformed
 
 
 def _test_type_for_path(rel_path: str, config: Config) -> str:
@@ -297,8 +309,11 @@ def analyse(root: Path, config: Config | None = None, path_filter: str | None = 
     # build it once rather than per file.
     spec_ref_re = config.spec_ref_re()
     for test_file in find_test_files(root, config):
-        refs, unspecified = parse_test_file(test_file, root, config, spec_ref_re)
+        refs, unspecified, malformed = parse_test_file(test_file, root, config, spec_ref_re)
         results.spec_refs.extend(refs)
+        # A malformed token names no spec path, so there is nothing to scope it
+        # by: it is reported however the tool is invoked.
+        results.malformed_refs.extend(malformed)
         if not path_filter:
             results.unspecified_tests.extend(unspecified)
 
