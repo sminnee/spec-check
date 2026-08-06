@@ -1,0 +1,15 @@
+# Maelstrom project configuration. Every key is optional.
+# See docs/reference/configuration.md in the maelstrom repository.
+
+# install_cmd: "npm install"
+
+# services:
+#   web:
+#     ports: [FRONTEND]
+#     command: npm run dev -- --port ${FRONTEND_PORT}
+
+# start_cmd: "npm run dev"
+
+# linear:
+#   team_id: "TEAM"
+#   product_label: "product"

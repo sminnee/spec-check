@@ -1,0 +1,3 @@
+# Maelstrom generates these per worktree. Do not commit them.
+.env
+.claude/CLAUDE.local.md
