@@ -28,6 +28,7 @@ from pathlib import Path
 
 PYPROJECT = Path("pyproject.toml")
 INIT = Path("src/spec_trace/__init__.py")
+LOCK = Path("uv.lock")
 
 
 def load_token_from_env_file() -> None:
@@ -58,6 +59,14 @@ def bump(version: str, part: str) -> str:
 
 
 def write_version(old: str, new: str) -> None:
+    """Write the new version to every file that records it.
+
+    ``uv.lock`` records the project's own version too, and CI syncs with
+    ``--locked``. Leaving the lock behind would turn main red on the release
+    commit, so it is regenerated here rather than at the call sites: every
+    path that writes a version -- the bump, the dry-run revert, and the
+    failed-upload rollback -- has to keep all three files in step.
+    """
     PYPROJECT.write_text(
         PYPROJECT.read_text(encoding="utf-8").replace(f'version = "{old}"', f'version = "{new}"', 1),
         encoding="utf-8",
@@ -66,6 +75,7 @@ def write_version(old: str, new: str) -> None:
         INIT.read_text(encoding="utf-8").replace(f'__version__ = "{old}"', f'__version__ = "{new}"', 1),
         encoding="utf-8",
     )
+    run("uv", "lock")
 
 
 def run(*command: str) -> None:
@@ -113,7 +123,7 @@ def main() -> int:
     # Gates must pass before anything is published.
     run("uv", "run", "ruff", "format", "--check", ".")
     run("uv", "run", "ruff", "check", ".")
-    run("uv", "run", "pyright", "src/")
+    run("uv", "run", "pyright", "src/", "tests/")
     run("uv", "run", "pytest", "-q")
     run("uv", "run", "spec-trace")
 
@@ -126,7 +136,7 @@ def main() -> int:
         write_version(new, old)
         return 0
 
-    run("git", "add", str(PYPROJECT), str(INIT))
+    run("git", "add", str(PYPROJECT), str(INIT), str(LOCK))
     run("git", "commit", "-m", f"chore: release v{new}")
 
     # From here the commit exists but nothing is public yet. If the upload

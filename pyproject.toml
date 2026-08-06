@@ -44,7 +44,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 
 [tool.pyright]
-include = ["src"]
+include = ["src", "tests"]
 pythonVersion = "3.11"
 typeCheckingMode = "basic"
 useLibraryCodeForTypes = true
