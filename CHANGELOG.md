@@ -15,6 +15,8 @@ new version as it tags.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-08-06
+
 ### Added
 
 - `init --example` writes the starter spec file, which `init` used to write unconditionally. Like
