@@ -17,6 +17,11 @@ new version as it tags.
 
 ### Added
 
+- `init --example` writes the starter spec file, which `init` used to write unconditionally. Like
+  the specs README, it is written once and never rewritten by `--update`: the file exists to be
+  replaced, so it is yours from the first write.
+- `init --skill-only` writes only the Claude Code skill, for a repository that already has its own
+  specs and wants the agent instructions without a scaffold.
 - `bin/check` runs every gate CI runs and reports all failures rather than stopping at the first.
   CI and `bin/publish` both call it, so the gate commands are defined in one place.
 - A dead-code gate (vulture). Ruff and pyright catch only intra-scope deadness, so a module-level
@@ -43,6 +48,14 @@ new version as it tags.
 
 ### Changed
 
+- **`init` no longer writes a starter spec file.** Its five keycodes had no tests, so a fresh
+  scaffold reported five untested spec points that the user had to explain away. Pass `--example`
+  to get it back; the file now says so in its own preamble.
+- **`init --update` no longer rewrites `<specs_dir>/README.md`.** `init` prints "describe your app
+  in the specs README" and the template carries prompts to fill in, so `--update` was deleting the
+  hand-written content the tool had asked for. The README is now written once and then belongs to
+  the user, and `init` reports it as `yours` rather than as a file `--update` would rewrite. The
+  skill is still rewritten whole and the `AGENTS.md` region is still spliced.
 - **A `SPEC:` token with no `#keycode` now fails the gate as a malformed reference.** This is a
   behaviour change for downstream repositories: a repo containing a hash-less `SPEC:` token
   passes on 0.1.1 and fails after upgrading. Such a token was previously dropped in silence, and
@@ -53,6 +66,11 @@ new version as it tags.
 - The CI spec-check job runs `spec-trace --warn`. The exit-code contract is unchanged — coverage
   stays advisory — but a spec point that loses its test no longer leaves the job green and
   printing `OK`.
+
+### Fixed
+
+- The scaffolded specs README named `docs/specs/` inside its directory-structure block even when
+  `specs_dir` was configured to something else, so it described a directory that did not exist.
 
 ## [0.1.1]
 

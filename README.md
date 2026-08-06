@@ -36,9 +36,14 @@ spec-trace          # lint
 spec-trace docs     # the full convention
 ```
 
-`init` writes a specs directory with a landing page, a starter spec file, a Claude Code skill, and
-an `AGENTS.md` section. The convention is more than half the product: the checker is useless
-without the writing discipline, and its main consumer is coding agents.
+`init` writes a specs directory with a landing page, a Claude Code skill, and an `AGENTS.md`
+section. The convention is more than half the product: the checker is useless without the writing
+discipline, and its main consumer is coding agents.
+
+Two flags change what it writes. `--example` adds a starter spec file to copy the format from; it
+is opt-in because no test cites its keycodes, so `spec-trace --warn` reports them as coverage gaps
+until you replace it. `--skill-only` writes the skill alone, for a repo that already has its own
+specs. The two are mutually exclusive, as is `--global`.
 
 ## What the gate fails on
 
@@ -82,6 +87,8 @@ spec-trace --json             # machine-readable output
 spec-trace --root path/to/repo   # scan this repo root instead of auto-detecting
 spec-trace --version          # print the version
 spec-trace init --update      # refresh generated instruction files
+spec-trace init --example     # also write a starter spec file
+spec-trace init --skill-only  # write only the Claude Code skill
 spec-trace init --global      # install the skill into ~/.claude instead
 ```
 
@@ -148,8 +155,10 @@ An agent meets this tool at three moments, and each has its own surface:
 
 The projected files are deliberately thin: the stable format cheat-sheet inline, everything else
 deferred to `spec-trace docs`, whose content ships inside the package and versions with it.
-`init --update` rewrites the generated region between marker comments, leaving your own text
-alone.
+`init --update` rewrites the skill, and rewrites the `AGENTS.md` region between marker comments,
+leaving your own text around it alone. It never touches the specs README or a starter spec written
+by `--example`: `init` asks you to describe your app in one and to replace the other, so both are
+yours after the first write.
 
 ## Known limits
 
