@@ -3,11 +3,12 @@
 
 Usage: bin/publish [--minor|--major] [--dry-run]
 
-Requires UV_PUBLISH_TOKEN in the environment or in .env.
+Requires UV_PUBLISH_TOKEN in the environment or in .env, and a non-empty
+Unreleased section in CHANGELOG.md.
 
 This is the whole release: running it is all a release needs. In order it
-rebases onto origin/main, runs the gates, writes the new version, commits,
-builds, publishes, tags, and pushes the commit and the tag.
+rebases onto origin/main, runs the gates, writes the new version, retitles the
+changelog, commits, builds, publishes, tags, and pushes the commit and the tag.
 
 The order matters. The rebase happens first so that the commit which gets
 tagged is already in its final form -- tagging before a rebase strands the tag
@@ -24,11 +25,15 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 PYPROJECT = Path("pyproject.toml")
 INIT = Path("src/spec_trace/__init__.py")
 LOCK = Path("uv.lock")
+CHANGELOG = Path("CHANGELOG.md")
+
+UNRELEASED_HEADING = "## [Unreleased]"
 
 
 def load_token_from_env_file() -> None:
@@ -78,8 +83,46 @@ def write_version(old: str, new: str) -> None:
     run("uv", "lock")
 
 
+def unreleased_body() -> str:
+    """Return the text under the Unreleased heading, up to the next release.
+
+    A release with nothing written under Unreleased is the failure this
+    guards: the tag carries no content of its own, so an empty section is the
+    difference between a consumer being able to read what changed and not.
+    """
+    text = CHANGELOG.read_text(encoding="utf-8")
+    if UNRELEASED_HEADING not in text:
+        sys.exit(f"Error: {CHANGELOG} has no '{UNRELEASED_HEADING}' heading")
+    after = text.split(UNRELEASED_HEADING, 1)[1]
+    # The next "## " heading is the previous release; everything before it
+    # belongs to Unreleased.
+    body = re.split(r"^## ", after, maxsplit=1, flags=re.MULTILINE)[0]
+    return body.strip()
+
+
+def require_release_notes() -> None:
+    if not CHANGELOG.exists():
+        sys.exit(f"Error: {CHANGELOG} not found")
+    if not unreleased_body():
+        sys.exit(f"Error: the '{UNRELEASED_HEADING}' section of {CHANGELOG} is empty. Write the release notes first.")
+
+
+def retitle_unreleased(new: str, released_on: str) -> None:
+    """Rename Unreleased to the version being released, and open a fresh one."""
+    text = CHANGELOG.read_text(encoding="utf-8")
+    CHANGELOG.write_text(
+        text.replace(UNRELEASED_HEADING, f"{UNRELEASED_HEADING}\n\n## [{new}] - {released_on}", 1),
+        encoding="utf-8",
+    )
+
+
 def run(*command: str) -> None:
-    subprocess.run(command, check=True)
+    try:
+        subprocess.run(command, check=True)
+    except FileNotFoundError:
+        # A missing tool is a setup problem, and the traceback names it far
+        # less clearly than this does.
+        sys.exit(f"Error: {command[0]} is not on PATH")
 
 
 def require_clean_worktree() -> None:
@@ -116,6 +159,10 @@ def main() -> int:
     if not args.dry_run:
         run("mael", "sync", "--abort")
 
+    # Before the gates, because it is the cheapest failure here and the most
+    # annoying one to hit after a full gate run.
+    require_release_notes()
+
     old = current_version()
     new = bump(old, "major" if args.major else "minor" if args.minor else "patch")
     print(f"Version {old} -> {new}")
@@ -132,7 +179,8 @@ def main() -> int:
         write_version(new, old)
         return 0
 
-    run("git", "add", str(PYPROJECT), str(INIT), str(LOCK))
+    retitle_unreleased(new, date.today().isoformat())
+    run("git", "add", str(PYPROJECT), str(INIT), str(LOCK), str(CHANGELOG))
     run("git", "commit", "-m", f"chore: release v{new}")
 
     # From here the commit exists but nothing is public yet. If the upload
@@ -142,14 +190,37 @@ def main() -> int:
         run("uv", "publish")
     except subprocess.CalledProcessError:
         print(f"Publish failed. Rolling back the release commit for v{new}.", file=sys.stderr)
-        run("git", "reset", "--hard", "HEAD~1")
+        try:
+            run("git", "reset", "--hard", "HEAD~1")
+        except subprocess.CalledProcessError:
+            # Without this the reset failure stacks on the message above, and
+            # the user cannot tell whether the release commit is still there.
+            print(
+                f"Rollback failed. The release commit for v{new} is still present.\n"
+                "Remove it with: git reset --hard HEAD~1",
+                file=sys.stderr,
+            )
         return 1
 
     # Published, so the commit is now immutable in fact: tag it and push both
     # before anything can rewrite it.
-    run("git", "tag", f"v{new}")
-    run("git", "push")
-    run("git", "push", "origin", f"v{new}")
+    #
+    # Rolling back is not an option past this point -- the upload succeeded, so
+    # the version is spent. A push can still fail (origin/main moved during the
+    # gate run, or auth expired), and the only useful thing left is to say what
+    # state the release is in and how to finish it by hand.
+    try:
+        run("git", "tag", f"v{new}")
+        run("git", "push")
+        run("git", "push", "origin", f"v{new}")
+    except subprocess.CalledProcessError:
+        print(
+            f"v{new} is published to PyPI, but the push failed. The release commit "
+            f"and tag are local only.\nFinish with: git push && git push origin v{new}",
+            file=sys.stderr,
+        )
+        return 1
+
     print(f"Published, tagged and pushed v{new}.")
     return 0
 
