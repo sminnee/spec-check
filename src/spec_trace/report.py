@@ -40,7 +40,10 @@ def _fail_sections(results: Results) -> list[str]:
 
     if results.malformed_refs:
         lines = [f"ERROR: {len(results.malformed_refs)} malformed test references"]
-        lines.append("  A SPEC: reference must be `file#keycode`. Add the missing `#keycode`.")
+        lines.append(
+            "  A SPEC: reference must be `file#keycode`. Add the missing `#keycode`, "
+            "or delete the token if it is not a reference."
+        )
         malformed_by_file: dict[str, list[str]] = {}
         for bad in results.malformed_refs:
             malformed_by_file.setdefault(bad.file_path, []).append(f"    - SPEC: {bad.token} (line {bad.line})")

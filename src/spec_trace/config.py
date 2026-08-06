@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -220,14 +220,6 @@ def load_config(root: Path) -> Config:
         return _config_from_table(table)
     except ConfigError as exc:
         raise ConfigError(f"{path.name}: {exc}") from exc
-
-
-@dataclass
-class ResolvedRoot:
-    """A repo root plus the config that applies to it."""
-
-    root: Path
-    config: Config = field(default_factory=Config)
 
 
 def find_repo_root(start: Path) -> Path:

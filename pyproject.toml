@@ -21,7 +21,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0", "ruff>=0.4", "pyright>=1.1"]
+dev = ["pytest>=7.0", "pytest-cov>=5.0", "ruff>=0.4", "pyright>=1.1", "vulture>=2.11"]
 
 [project.urls]
 Repository = "https://github.com/sminnee/spec-trace"
@@ -60,6 +60,24 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["B", "RUF", "W", "I", "N", "UP", "C4", "FA", "ISC", "PIE", "RSE", "RET", "SIM", "ARG", "TRY", "PERF", "F401"]
 ignore = ["SIM108", "TRY003", "ISC001"]
+
+[tool.vulture]
+# Ruff and pyright catch only intra-scope deadness. A module-level symbol that
+# nothing references is invisible to them, so vulture covers that gap.
+#
+# min_confidence must stay at 60. Vulture scores an unused function or class at
+# exactly 60%, so any higher value reports nothing at all and the gate becomes
+# decoration. 80 would not have caught the unused ResolvedRoot class that
+# motivated adding this tool. Above 60, vulture only finds unreachable code and
+# unused imports, both of which ruff already catches.
+paths = ["src", "tests"]
+min_confidence = 60
+
+[tool.coverage.run]
+source = ["src/spec_trace"]
+# Statement coverage overstates a parser: checker.py is mostly branching, and
+# a line can run without its alternative ever being taken.
+branch = true
 
 [tool.spec-trace]
 specs_dir = "docs/specs"

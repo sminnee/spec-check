@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(uv sync:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run ruff:*)",
+      "Bash(uv run pyright:*)",
+      "Bash(uv run vulture:*)",
+      "Bash(uv run spec-trace:*)",
+      "Bash(bin/check:*)",
+      "Bash(./bin/check:*)"
+    ]
+  }
+}

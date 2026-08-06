@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Run every gate CI runs, in the same order, and report all failures.
+#
+# CI runs the gates as independent jobs so one failure does not hide the rest.
+# This script does the same locally: it does not stop at the first failure, so
+# one run gives the whole list instead of one round-trip per gate.
+set -uo pipefail
+
+cd "$(dirname "$0")/.."
+
+failed=()
+
+run_gate() {
+    local name="$1"
+    shift
+    echo "==> ${name}"
+    if ! "$@"; then
+        failed+=("${name}")
+    fi
+    echo
+}
+
+run_gate format uv run ruff format --check .
+run_gate lint uv run ruff check .
+run_gate typecheck uv run pyright src/ tests/
+run_gate deadcode uv run vulture
+run_gate test uv run pytest -q
+run_gate spec-check uv run spec-trace
+
+if [ ${#failed[@]} -gt 0 ]; then
+    echo "FAILED: ${failed[*]}"
+    exit 1
+fi
+
+echo "All gates passed."

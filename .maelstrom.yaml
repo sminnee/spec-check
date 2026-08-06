@@ -1,14 +1,12 @@
 # Maelstrom project configuration. Every key is optional.
 # See docs/reference/configuration.md in the maelstrom repository.
 
-# install_cmd: "npm install"
+# --locked matches CI. Without it a worktree can resolve dependencies that
+# differ from the committed uv.lock, which is the drift CI uses --locked to stop.
+install_cmd: "uv sync --extra dev --locked"
 
-# services:
-#   web:
-#     ports: [FRONTEND]
-#     command: npm run dev -- --port ${FRONTEND_PORT}
-
-# start_cmd: "npm run dev"
+# This project runs no services: it is a command-line tool, so there is nothing
+# to start. Gates run through bin/check.
 
 # linear:
 #   team_id: "TEAM"
