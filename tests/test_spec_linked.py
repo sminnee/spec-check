@@ -554,21 +554,61 @@ def test_docs_prints_the_bundled_convention(capsys: pytest.CaptureFixture[str]) 
 
 
 # SPEC: cli/init#init-specs-readme
-# SPEC: cli/init#init-starter-spec
 # SPEC: cli/init#init-skill
 # SPEC: cli/init#init-agents-section
+# SPEC: cli/init#example-opt-in
 def test_init_scaffolds_specs_and_instructions(tmp_path: Path) -> None:
     init_repo(tmp_path, Config())
     assert (tmp_path / "docs" / "specs" / "README.md").is_file()
-    assert (tmp_path / "docs" / "specs" / "example" / "behaviour.md").is_file()
     assert (tmp_path / ".claude" / "skills" / "specs" / "SKILL.md").is_file()
     assert (tmp_path / "AGENTS.md").is_file()
+    assert not (tmp_path / "docs" / "specs" / "example" / "behaviour.md").exists()
 
 
 # SPEC: cli/init#init-scaffold-passes
 def test_scaffolded_repo_passes_the_gate(tmp_path: Path) -> None:
     init_repo(tmp_path, Config())
     assert main(["--root", str(tmp_path)]) == 0
+    # Coverage is advisory, so the gate above passes either way. This is the
+    # separate guarantee that a first `--warn` run reports nothing.
+    assert analyse(tmp_path, Config()).untested_specs == []
+
+
+# SPEC: cli/init#example-writes-starter-spec
+def test_example_flag_writes_the_starter_spec(tmp_path: Path) -> None:
+    # Driven through main() rather than init_repo(): the flag is the surface a
+    # user reaches, so the argparse wiring is part of what these two assert.
+    assert main(["init", "--example", "--root", str(tmp_path)]) == 0
+    assert (tmp_path / "docs" / "specs" / "example" / "behaviour.md").is_file()
+
+
+# SPEC: cli/init#example-not-overwritten
+def test_update_never_rewrites_a_starter_spec(tmp_path: Path) -> None:
+    # The starter spec exists to be replaced, so it is the user's from the
+    # first write, exactly like the specs README.
+    init_repo(tmp_path, Config(), example=True)
+    starter = tmp_path / "docs" / "specs" / "example" / "behaviour.md"
+    starter.write_text("my real spec\n", encoding="utf-8")
+
+    result = init_repo(tmp_path, Config(), update=True, example=True)
+    assert starter.read_text() == "my real spec\n"
+    assert "docs/specs/example/behaviour.md" in result.seeded
+
+
+# SPEC: cli/init#skill-only-writes-skill
+def test_skill_only_writes_only_the_skill(tmp_path: Path) -> None:
+    assert main(["init", "--skill-only", "--root", str(tmp_path)]) == 0
+    assert (tmp_path / ".claude" / "skills" / "specs" / "SKILL.md").is_file()
+    assert not (tmp_path / "docs" / "specs").exists()
+    assert not (tmp_path / "AGENTS.md").exists()
+
+
+# SPEC: cli/init#scope-flags-exclusive
+def test_contradictory_scope_flags_are_rejected(tmp_path: Path) -> None:
+    # Silently dropping the narrower flag would report success for a file it
+    # never wrote.
+    with pytest.raises(SystemExit):
+        main(["init", "--skill-only", "--example", "--root", str(tmp_path)])
 
 
 # SPEC: cli/init#init-substitutes-config
@@ -580,8 +620,9 @@ def test_templates_use_the_configured_specs_dir(tmp_path: Path) -> None:
 
 
 # SPEC: cli/init#update-preserves-existing
-# SPEC: cli/init#update-rewrites
-def test_init_does_not_clobber_without_update(tmp_path: Path) -> None:
+# SPEC: cli/init#readme-not-overwritten
+# SPEC: cli/init#readme-reported-as-yours
+def test_init_never_rewrites_the_specs_readme(tmp_path: Path) -> None:
     init_repo(tmp_path, Config())
     readme = tmp_path / "docs" / "specs" / "README.md"
     readme.write_text("hand written\n", encoding="utf-8")
@@ -589,8 +630,22 @@ def test_init_does_not_clobber_without_update(tmp_path: Path) -> None:
     init_repo(tmp_path, Config())
     assert readme.read_text() == "hand written\n"
 
-    init_repo(tmp_path, Config(), update=True)
-    assert "Specifications" in readme.read_text()
+    result = init_repo(tmp_path, Config(), update=True)
+    assert readme.read_text() == "hand written\n"
+    assert "docs/specs/README.md" in result.seeded
+
+
+# SPEC: cli/init#update-rewrites
+def test_update_rewrites_the_generated_skill(tmp_path: Path) -> None:
+    init_repo(tmp_path, Config())
+    skill = tmp_path / ".claude" / "skills" / "specs" / "SKILL.md"
+    skill.write_text("stale\n", encoding="utf-8")
+
+    result = init_repo(tmp_path, Config(), update=True)
+    # Assert the real content is back, not merely that the stale text went: a
+    # truncating write would satisfy an inequality check.
+    assert "spec-trace docs" in skill.read_text()
+    assert ".claude/skills/specs/SKILL.md" in result.updated
 
 
 # SPEC: cli/init#update-markers
