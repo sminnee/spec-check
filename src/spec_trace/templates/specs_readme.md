@@ -23,10 +23,8 @@ For the spec file format, keycode conventions, and the test cross-referencing gu
 Specs are organised by subsystem, split by what the system does:
 
 ```
-docs/specs/
+{{SPECS_DIR}}/
   README.md                    # This file
-  example/
-    behaviour.md               # A starter spec file
   _cross-cutting/              # Contracts spanning several subsystems
 ```
 

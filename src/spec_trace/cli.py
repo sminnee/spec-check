@@ -37,7 +37,8 @@ the gate fails on:
 
 commands:
   init                  scaffold specs and agent instructions into this repo
-                        (--update to refresh, --global for ~/.claude)
+                        (--update to refresh, --example for a starter spec,
+                        --skill-only for the skill alone, --global for ~/.claude)
   docs                  print the full spec convention
 
 examples:
@@ -45,6 +46,7 @@ examples:
   spec-trace warehouse/          limit the report to one subsystem
   spec-trace --warn --missing    show coverage gaps
   spec-trace init                scaffold specs and agent instructions
+  spec-trace init --example      also write a starter spec to copy the format from
   spec-trace docs                print the full convention
 """
 
@@ -87,7 +89,19 @@ def build_init_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(prog="spec-trace init", description="Scaffold the spec convention into this repo.")
     parser.add_argument("--update", action="store_true", help="rewrite generated regions of existing files")
-    parser.add_argument(
+
+    # These three each decide what gets written, so any pair of them is a
+    # contradiction. Without the group the narrower flag wins in silence and
+    # the run still exits 0, reporting success for work it did not do.
+    scope = parser.add_mutually_exclusive_group()
+    scope.add_argument("--example", action="store_true", help="also write a starter spec file to copy the format from")
+    scope.add_argument(
+        "--skill-only",
+        dest="skill_only",
+        action="store_true",
+        help="write only the Claude Code skill, no specs directory",
+    )
+    scope.add_argument(
         "--global", dest="global_install", action="store_true", help="install the skill into ~/.claude instead"
     )
     parser.add_argument("--root", type=Path, default=None, help="repo root (default: auto-detect)")
@@ -103,7 +117,7 @@ def _run_init(args: argparse.Namespace) -> int:
 
     root = args.root or find_repo_root(Path.cwd())
     config = load_config(root)
-    result = init_repo(root, config, update=args.update)
+    result = init_repo(root, config, update=args.update, example=args.example, skill_only=args.skill_only)
     print(f"spec-trace init in {root}")
     print(result.render())
 
@@ -112,8 +126,14 @@ def _run_init(args: argparse.Namespace) -> int:
         print()
         print(overlap)
 
-    print()
-    print("Next: describe your app in the specs README, replace the starter spec, and run spec-trace.")
+    # Only on the run that creates the README. On a re-run the file is already
+    # the user's, and telling them to go and describe their app is noise.
+    if any(rel.endswith("README.md") for rel in result.created):
+        print()
+        if args.example:
+            print("Next: describe your app in the specs README, replace the starter spec, and run spec-trace.")
+        else:
+            print("Next: describe your app in the specs README, write your first spec, and run spec-trace.")
     return 0
 
 

@@ -2,6 +2,9 @@
 
 > A starter spec file. Replace it with a real subsystem, and use its shape as the model: a
 > title, a contract preamble, sections of related behaviours, and one keycode per bullet.
+>
+> No test cites these keycodes, so `spec-trace --warn` reports them as coverage gaps until you
+> replace this file.
 
 ## Reading records
 
